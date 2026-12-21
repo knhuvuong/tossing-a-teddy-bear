@@ -1,0 +1,1 @@
+{"name":"toss-the-bear","version":"1.0.0","private":true,"type":"module","scripts":{"test":"node tests/physics.test.js"},"dependencies":{"three":"0.180.0","cannon-es":"0.20.0"}}
