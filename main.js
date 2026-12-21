@@ -1,12 +1,14 @@
 import * as THREE from 'three';
 import {OrbitControls} from './vendor/three/OrbitControls.js';
-import {BearPhysics} from './physics.js';
+import {BearPhysics,MEME_RIG} from './physics.js';
 import {makeTeddy,syncTeddy} from './teddy.js';
+import {makeMeme,syncMeme} from './meme.js';
 import {SoftwareRenderer} from './software-renderer.js';
 import {choosePoseViews} from './pose-camera.js';
 
 const el=id=>document.getElementById(id);
 const ui={status:el('status'),dot:el('status-dot'),phase:el('phase-label'),title:el('phase-title'),message:el('message'),toss:el('toss'),tossLabel:el('toss-label'),tossIcon:el('toss-icon'),round:el('round'),timer:el('timer'),timerWrap:el('timer-display'),timerProgress:el('timer-progress'),icon:el('challenge-icon')};
+let activeCharacter='feline';
 let state='ready',round=1,finishAt=0,lastCount=15;
 let soundOn=true, audio;
 try{soundOn=localStorage.getItem('teddy-sound')!=='off';}catch{}
@@ -31,10 +33,12 @@ el('sound').addEventListener('click',()=>{soundOn=!soundOn;try{localStorage.setI
 function setState(next){
  state=next;
  let s={ready:['Chờ tung','SẴN SÀNG','Tới lượt<br>bạn rồi!','Chú báo hồng đã sẵn sàng. Bạn thử tung xem nào!','✦',0],flying:['Đang bay...','ĐANG TUNG','Báo đang<br>bay lên!','Quan sát chú báo xoay tự do trên không trung.','↑',1],falling:['Đang rơi...','ĐANG TUNG','Chuẩn bị<br>tiếp đất!','Báo đang rơi xuống dưới tác động của trọng lực.','↓',1],landing:['Đang tiếp đất','ĐANG TIẾP ĐẤT','Chờ báo hồng<br>nằm yên!','Chú báo đang nảy, lăn và dần ổn định.','✧',1],pose:['Đang thực hiện thử thách','THỬ THÁCH TẠO DÁNG','TƯ THẾ<br>CUỐI CÙNG!','Hãy bắt chước tư thế tay chân của chú báo trong khả năng của bạn nhé!','★',2],finish:['Hoàn thành','HẾT GIỜ','Tuyệt vời!','Hết giờ! Bạn đã bắt chước được tư thế chưa?','✓',2]}[next];
+ if(activeCharacter==='meme'){s[2]=s[2].replace(/Báo/g,'Meme').replace('báo hồng','Meme');s[3]=s[3].replace(/Chú báo hồng|Chú báo|Báo|chú báo/g,'Meme');}
+ document.querySelectorAll('[data-character]').forEach(b=>{b.disabled=!['ready','finish'].includes(next);b.setAttribute('aria-pressed',String(b.dataset.character===activeCharacter));});
  ui.status.textContent=s[0];ui.phase.textContent=s[1];ui.title.innerHTML=s[2];ui.message.textContent=s[3];ui.icon.textContent=s[4];
  document.querySelectorAll('.step').forEach((x,i)=>x.classList.toggle('active',i<=s[5]));
  ui.dot.className='status-dot'+(['flying','falling','landing'].includes(next)?' busy':['pose','finish'].includes(next)?' done':'');
- ui.toss.disabled=!['ready','finish'].includes(next);ui.tossLabel.textContent=next==='finish'?'TUNG LẠI!':['flying','falling','landing','pose'].includes(next)?'ĐANG CHƠI…':'TUNG BÁO!';ui.tossIcon.textContent=next==='finish'?'↻':'🚀';
+ ui.toss.disabled=!['ready','finish'].includes(next);ui.tossLabel.textContent=next==='finish'?'TUNG LẠI!':['flying','falling','landing','pose'].includes(next)?'ĐANG CHƠI…':(activeCharacter==='meme'?'TUNG MEME!':'TUNG BÁO!');ui.tossIcon.textContent=next==='finish'?'↻':'🚀';
  ui.timerWrap.hidden=next!=='pose';if(next==='pose'){finishAt=performance.now()+15000;lastCount=15;ui.timer.innerHTML='15<small>s</small>';ui.timerProgress.style.width='100%';tone('ready');}
  if(next==='finish')tone('finish');
 }
@@ -61,7 +65,16 @@ function init(){
   const ring=new THREE.Mesh(new THREE.RingGeometry(rad-w,rad,128),new THREE.MeshBasicMaterial({color:col,side:THREE.DoubleSide}));ring.rotation.x=-Math.PI/2;ring.position.y=.002;scene.add(ring);
  }
  // Soft woven floor marker and light studio background, all real 3D geometry.
- const bear=new BearPhysics(),groups=makeTeddy(scene);syncTeddy(groups,bear.parts,{detail:true});
+ const models=new Map();
+ function getModel(id){
+  if(models.has(id))return models.get(id);
+  const before=new Set(scene.children),meme=id==='meme',physics=new BearPhysics(meme?MEME_RIG:undefined),groups=(meme?makeMeme:makeTeddy)(scene);
+  const model={physics,groups,nodes:scene.children.filter(x=>!before.has(x)),sync:meme?syncMeme:syncTeddy};
+  models.set(id,model);return model;
+ }
+ let model=getModel(activeCharacter),bear=model.physics,groups=model.groups;
+ const sync=(parts,opts)=>model.sync(groups,parts,opts);
+ sync(bear.parts,{detail:true});
  let prevW=0,prevH=0;
  let dragging=false,manualView=false,resultCameraRemaining=0,views=[],viewIndex=0,selectedView=null,dirty=true,autoFrom=null;
  const currentAspect=()=>perspective.aspect;
@@ -89,7 +102,7 @@ function init(){
   switchCamera(perspective);camera.position.copy(defaultPosition);controls.target.copy(defaultTarget);controls.update();dirty=true;
  }
  function selectView(index,refresh=false){
-  if(refresh||!views.length)views=choosePoseViews(bear.parts,groups.skin,currentAspect(),perspective.fov);
+  if(refresh||!views.length)views=choosePoseViews(bear.parts,groups.skin,currentAspect(),perspective.fov,bear.rig.parts);
   viewIndex=(index+views.length)%views.length;selectedView=views[viewIndex];manualView=false;
   switchCamera(perspective);
   // Tween around the world-up axis instead of following a straight chord
@@ -103,12 +116,23 @@ function init(){
  }
  el('camera').addEventListener('click',()=>{if(['pose','finish'].includes(state)){selectView(0,true);}else home();});
  el('pose-view').addEventListener('click',()=>{if(['pose','finish'].includes(state))selectView(viewIndex+1);});
+ document.querySelectorAll('[data-character]').forEach(button=>button.addEventListener('click',()=>{
+  const id=button.dataset.character;if(id===activeCharacter||!['ready','finish'].includes(state))return;
+  const previous=model;
+  try{
+   const next=getModel(id);previous.nodes.forEach(x=>scene.remove(x));
+   next.nodes.forEach(x=>scene.add(x));model=next;bear=model.physics;groups=model.groups;activeCharacter=id;
+   bear.reset();sync(bear.parts,{detail:true});renderer.setMoving?.(false);finishAt=0;home();setState('ready');
+   renderer.domElement.setAttribute('aria-label',id==='meme'?'Mô hình Meme 3D tương tác':'Mô hình báo hồng 3D tương tác');
+   dirty=true;
+  }catch(e){console.error(e);el('error').hidden=false;}
+ }));
  el('toss').addEventListener('click',()=>{
   if(!['ready','finish'].includes(state))return;
   if(state==='finish'){round++;ui.round.textContent=String(round).padStart(2,'0');}
   home();renderer.setMoving?.(true);getAudio();if(bear.toss()){tossStarted=performance.now();setState('flying');tone('toss');}
  });
- el('reset').addEventListener('click',()=>{bear.reset();renderer.setMoving?.(false);syncTeddy(groups,bear.parts,{detail:true});finishAt=0;round=1;ui.round.textContent='01';home();setState('ready');});
+ el('reset').addEventListener('click',()=>{bear.reset();renderer.setMoving?.(false);sync(bear.parts,{detail:true});finishAt=0;round=1;ui.round.textContent='01';home();setState('ready');});
  function animate(now){
   requestAnimationFrame(animate);const dt=Math.max(0,Math.min((now-stepStamp)/1000,.25));stepStamp=now;
   if(bear.active){
@@ -116,7 +140,7 @@ function init(){
    // Extra wall-clock guard for software/low-FPS browsers; only after a
    // genuine ground impact and at least 4 seconds of physical simulation.
    if(!event.done&&event.contact&&bear.elapsed>=4&&now-tossStarted>16500){bear.freeze(true);event.done=true;event.timedOut=true;}
-   syncTeddy(groups,bear.renderParts(),{contact:event.contact,detail:event.done});dirty=true;
+   sync(bear.renderParts(),{contact:event.contact,detail:event.done});dirty=true;
    if(event.impact){tone('impact');shake=.13;el('impact').classList.remove('pop');void el('impact').offsetWidth;el('impact').classList.add('pop');}
    if(event.done){renderer.setMoving?.(false);selectView(0,true);setState('pose');finishAt+=950;}
    else if(event.contact&&state!=='landing')setState('landing');

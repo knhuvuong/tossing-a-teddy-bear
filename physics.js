@@ -49,6 +49,43 @@ for(let i=0;i<tailPoints.length;i++){
  limb(key,parent,start,tailPoints[i],r,m,.55,.21,r+.008,r+.007);
  parent=key;start=tailPoints[i];
 }
+// A separate humanoid bind rig. Same solver, shorter anatomical lever arms,
+ // and restrained shoulders/hips, with no feline tail or muzzle colliders.
+export const MEME_PARTS={
+ hips:{p:[0,1.79,0],m:.78,capsule:[.205,.075],visual:[.275,.24,.20]},
+ lumbar:{p:[0,2.02,0],m:.43,capsule:[.18,.08],visual:[.226,.25,.177]},
+ spine:{p:[0,2.28,0],m:.47,capsule:[.195,.10],visual:[.252,.28,.19]},
+ torso:{p:[0,2.56,0],m:.58,capsule:[.23,.085],visual:[.302,.28,.202]},
+ neck:{p:[0,2.86,.008],m:.15,capsule:[.11,.09],visual:[.125,.205,.115]},
+ head:{p:[0,3.19,.018],m:.62,r:.265,visual:[.282,.365,.263]}
+};
+export const MEME_JOINTS=[
+ ['hips','lumbar',[0,1.90,0],[0,1,0],.15,.10],
+ ['lumbar','spine',[0,2.14,0],[0,1,0],.16,.12],
+ ['spine','torso',[0,2.42,0],[0,1,0],.17,.12],
+ ['torso','neck',[0,2.75,0],[0,1,0],.24,.16],
+ ['neck','head',[0,2.99,.01],[0,1,0],.30,.22]
+];
+function humanLimb(key,parent,start,end,r,m,angle,twist,width=r,depth=r,mode='ball'){
+ const axis=end.map((v,i)=>v-start[i]),len=Math.hypot(...axis),p=start.map((v,i)=>(v+end[i])/2);
+ const half=Math.max(.018,len/2-r*.44);
+ MEME_PARTS[key]={p,m,capsule:[r,half],axis,visual:[width,half+r,depth],slender:true};
+ MEME_JOINTS.push([parent,key,start,axis,angle,twist,mode]);
+}
+for(const [side,sgn] of [['left',-1],['right',1]]){
+ const clav=[sgn*.12,2.57,0],shoulder=[sgn*.34,2.55,0],elbow=[sgn*.61,2.04,.023],wrist=[sgn*.81,1.53,.044],handEnd=[sgn*.89,1.30,.065];
+ humanLimb(side+'Shoulder','torso',clav,shoulder,.10,.095,.22,.12,.105,.105);
+ humanLimb(side+'Arm',side+'Shoulder',shoulder,elbow,.10,.19,1.10,.30,.11,.105);
+ humanLimb(side+'Forearm',side+'Arm',elbow,wrist,.087,.125,.08,1.58,.095,.090,'elbow');
+ humanLimb(side+'Hand',side+'Forearm',wrist,handEnd,.074,.073,.30,.18,.085,.056);
+ const hip=[sgn*.165,1.70,0],knee=[sgn*.19,.95,.028],ankle=[sgn*.205,.21,.012];
+ humanLimb(side+'Leg','hips',hip,knee,.119,.29,.68,.20,.127,.132);
+ humanLimb(side+'Shin',side+'Leg',knee,ankle,.092,.19,.065,1.37,.111,.116,'knee');
+ MEME_PARTS[side+'Foot']={p:[sgn*.21,.125,.105],m:.105,r:.112,visual:[.121,.115,.208]};
+ MEME_JOINTS.push([side+'Shin',side+'Foot',ankle,[0,-1,.28],.30,.14]);
+}
+export const MEME_RIG={parts:MEME_PARTS,joints:MEME_JOINTS,character:'meme'};
+export const FELINE_RIG={parts:PARTS,joints:JOINTS,character:'feline'};
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 // Bind-calibrated rotational limits. Cannon's stock cone-twist chooses
 // tangents independently in each local frame, which can twist a straight
@@ -108,7 +145,8 @@ function addCapsule(body,r,half){
  for(let i=0;i<=count;i++)body.addShape(new C.Sphere(r),V(0,-half+2*half*i/count,0));
 }
 export class BearPhysics {
- constructor(){
+ constructor(rig=FELINE_RIG){
+  this.rig=rig;const {parts:PARTS,joints:JOINTS}=rig;
   this.world=new C.World({gravity:V(0,-9.81,0),allowSleep:true});
   this.world.broadphase=new C.SAPBroadphase(this.world);
   this.world.solver.iterations=76;this.world.solver.tolerance=0.0001;
@@ -127,12 +165,13 @@ export class BearPhysics {
    const b=new C.Body({mass:d.m,material:fabric,position:V(...d.p),linearDamping:.18,angularDamping:.18,allowSleep:true,sleepSpeedLimit:.09,sleepTimeLimit:.7});
    if(d.capsule)addCapsule(b,...d.capsule);else b.addShape(new C.Sphere(d.r));
    // Compound colliders match the head's plush muzzle/ears and foot profile.
-   if(key==='head'){
+   if(key==='head'&&rig.character==='feline'){
     b.addShape(new C.Sphere(.205),V(0,-.09,.35));
     b.addShape(new C.Sphere(.115),V(-.31,.24,-.005));
     b.addShape(new C.Sphere(.115),V(.31,.24,-.005));
    }
-   if(key.endsWith('Foot'))b.addShape(new C.Sphere(.125),V(0,0,.113));
+   if(key==='head'&&rig.character==='meme'){b.addShape(new C.Sphere(.242),V(0,.149,0));b.addShape(new C.Sphere(.196),V(0,-.135,.045));b.addShape(new C.Sphere(.094),V(0,-.081,.286));for(const s of [-1,1])b.addShape(new C.Sphere(.066),V(s*.278,-.032,.005));}
+   if(key.endsWith('Foot'))b.addShape(new C.Sphere(rig.character==='meme'?.101:.125),V(0,0,rig.character==='meme'?.095:.113));
 
    if(d.axis){
     // Local +Y points toward the anatomical proximal end.

@@ -66,6 +66,7 @@ export class SoftwareRenderer{
     verts[k+2]=(e[2]*x+e[6]*y+e[10]*z+e[14])/ww;
     const nx=n[0]*nor.getX(i)+n[3]*nor.getY(i)+n[6]*nor.getZ(i),ny=n[1]*nor.getX(i)+n[4]*nor.getY(i)+n[7]*nor.getZ(i),nz=n[2]*nor.getX(i)+n[5]*nor.getY(i)+n[8]*nor.getZ(i),len=Math.hypot(nx,ny,nz)||1;
     let l=.43+Math.max(0,(nx*light.x+ny*light.y+nz*light.z)/len)*.94+Math.max(0,(nx*fill.x+ny*fill.y+nz*fill.z)/len)*.23;
+    if(mesh.userData.softSkin)l=.68+Math.max(0,(nx*light.x+ny*light.y+nz*light.z)/len)*.65+Math.max(0,(nx*fill.x+ny*fill.y+nz*fill.z)/len)*.12;
     if(material.isMeshBasicMaterial)l=1;
     verts[k+3]=colorSRGB((vertexColor?vertexColor.getX(i)*base.r:base.r)*l);verts[k+4]=colorSRGB((vertexColor?vertexColor.getY(i)*base.g:base.g)*l);verts[k+5]=colorSRGB((vertexColor?vertexColor.getZ(i)*base.b:base.b)*l);
    }

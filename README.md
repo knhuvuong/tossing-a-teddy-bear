@@ -1,22 +1,9 @@
 # TOSS & POSE! — Tung báo, tạo dáng!
 
-Bản xuất GitHub Pages của phiên bản 10, ngày 21/12/2026. Mã game và các thư viện được giữ nguyên, chỉ sắp xếp lại thư mục để triển khai tĩnh từ thư mục gốc.
-
-## Đưa lên GitHub Pages (không cần cài đặt)
-1. Giải nén file ZIP.
-2. Tạo repository trên GitHub, ví dụ `toss-and-pose`. Chọn Public nếu dùng GitHub Free.
-3. Upload **nội dung đã giải nén** vào thư mục gốc repository: `index.html`, `style.css`, các file JavaScript, thư mục `vendor`, và các file còn lại. Không upload nguyên ZIP, không tạo thêm thư mục bọc bên ngoài.
-4. Mở **Settings → Pages → Build and deployment**. Chọn **Deploy from a branch**, branch **main**, thư mục **/ (root)**, sau đó nhấn **Save**.
-5. Sau khi triển khai, mở đường dẫn GitHub Pages hiển thị tại Settings → Pages. Ví dụ: `https://username.github.io/toss-and-pose/`.
-
-GitHub Pages thường công khai website. Xem hướng dẫn: https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site
-
-Không cần chạy npm install hoặc npm build. Thư viện Three.js 0.180.0 và Cannon-es 0.20.0 đã nằm trong vendor, kèm giấy phép. File .nojekyll cho phép phục vụ tĩnh trực tiếp.
-
 Mini game 3D nguyên bản lấy cảm hứng từ dáng báo hồng thanh mảnh trong hình tham chiếu, không dùng lại mô hình nhân vật thương mại.
 
 ## Chạy game
-Chạy máy chủ HTTP tĩnh từ thư mục chứa `index.html`:
+Chạy máy chủ HTTP tĩnh từ thư mục đã giải nén:
 ```bash
 python -m http.server 8080
 ```
@@ -61,3 +48,28 @@ Mô phỏng là ragdoll có lớp da mềm biến dạng, không phải soft-bod
 - Mô phỏng giới hạn gập khuỷu khoảng 91°, giảm độ xoay cổ tay/cổ chân. Đầu, thân, đuôi và thiết kế giao diện không đổi.
 - Khi kết thúc mô phỏng, camera đi theo quỹ đạo mượt tới hướng trên cao (gần 90°), chuyển sang phép chiếu trực giao, căn khung theo toàn bộ bề mặt 3D và hướng đầu lên trên. Nút "Nhìn từ trên" khôi phục góc mặc định; "Đổi góc" và kéo xoay vẫn hỗ trợ xem các phần bị khuất.
 - Kiểm thử bổ sung các đỉnh ở giữa tay/chân về sai số tiết diện và chiều dọc đoạn xương, cũng như khung hình trực giao trên desktop/mobile. Khi chạm sàn, bề mặt vẫn có thể nén nhẹ.
+
+## Chọn nhân vật
+Báo hồng dùng ragdoll gốc; Meme dùng 20 rigid bodies, 19 khớp giới hạn giải phẫu, bề mặt liên tục và váy hồng procedural bám khung xương. Không cần tải asset ngoài. Bộ đếm và góc nhìn từ trên giữ nguyên. Chỉ đổi nhân vật khi chờ tung hoặc hoàn thành.
+
+Kiểm thử Meme: `node tests/meme-physics.test.js`, `node tests/meme-render.mjs /tmp/meme`.
+
+## Meme – bản điêu khắc khuôn mặt
+- Lưới da liên tục được chia nhỏ cục bộ tại mặt (khoảng 65 nghìn tam giác cho cả lưới da), tạo sống mũi, đầu mũi, gò má, cằm, môi và hốc mắt bằng hình học 3D thật. Mí mắt là một phần của bề mặt đầu; nhãn cầu lồi, mống mắt có màu hướng tâm và tai có bề mặt lõm.
+- Bốn ngón và ngón cái bám cổ tay; váy có nếp gấp và gấu bèo mềm theo xương chậu và đùi. Không có tính năng thay đồ.
+- Bổ sung vùng va chạm cho mũi và tai để phù hợp phần đầu mới. Giữ nguyên giới hạn khớp với các tư thế người có thể thử bắt chước.
+- Hình học được tạo bằng code, không phải bản scan hay bản sao chính xác của mặt tham chiếu.
+
+## Meme – lưới đầu giải phẫu riêng (bản 2)
+- Thay đầu cũ bằng lưới 3D khép kín dựng từ các thiết diện giải phẫu và lấy mẫu không đều, tập trung tại phần mặt. Hốc mắt, mí mắt, má, sống mũi, cánh mũi, môi, cằm được điêu khắc liên tục. Nhãn cầu lồi nằm sau mí mắt và có màu mống mắt theo bán kính, không dùng ảnh mặt dán lên mô hình.
+- Lưới đầu theo transform rigid của xương đầu, chỉ phần nối cổ và cơ thể cần biến dạng từng đỉnh; lưới da động giảm từ 65.130 xuống 22.920 tam giác. Tổng hình học của cả nhân vật (gồm áo váy và chi tiết) khoảng 96.240 tam giác. Giảm tessellation các chi tiết trang phục nhỏ. Chưa đo FPS trên điện thoại.
+- Mở rộng collider đỉnh đầu, bổ sung bounds của đầu mới vào camera trên cao. Vẫn dùng 20 body/19 khớp, không có tính năng thay đồ.
+- Kiểm thử: `node tests/meme-face.test.js`, `node tests/meme-physics.test.js`, `node tests/meme-render.mjs /tmp/meme`.
+
+## GitHub Pages
+1. Giải nén ZIP, tải toàn bộ nội dung bên trong lên thư mục gốc repository (bao gồm .nojekyll).
+2. Vào Settings → Pages, chọn Deploy from a branch, branch main, thư mục / (root), rồi Save.
+3. Mở địa chỉ Pages do GitHub cung cấp sau khi deploy.
+Không cần npm install hay compile để chạy game. Các thư viện ES Modules đã được kèm trong vendor/.
+
+Phiên bản nguồn: f3b2f0c9bef7b932cfa7eb8a220c1831eaf12f27

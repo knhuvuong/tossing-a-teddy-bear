@@ -24,14 +24,21 @@ export function overheadView(parts,skin,aspect=1.5,fov=39){
   const x=v.dot(right),y=v.dot(vertical),h=v.dot(direction);
   minX=Math.min(minX,x);maxX=Math.max(maxX,x);minY=Math.min(minY,y);maxY=Math.max(maxY,y);minH=Math.min(minH,h);maxH=Math.max(maxH,h);
  }
+ // The new sculpted Meme head is a static local-space mesh rather
+ // than a high-density piece of the dynamic skin. Include its corners.
+ if(skin.rigidHeadBounds)for(const corner of skin.rigidHeadBounds){
+  v.copy(corner).applyQuaternion(parts.head.quaternion).add(parts.head.position);
+  const x=v.dot(right),y=v.dot(vertical),h=v.dot(direction);
+  minX=Math.min(minX,x);maxX=Math.max(maxX,x);minY=Math.min(minY,y);maxY=Math.max(maxY,y);minH=Math.min(minH,h);maxH=Math.max(maxH,h);
+ }
  const target=new THREE.Vector3().addScaledVector(right,(minX+maxX)/2).addScaledVector(vertical,(minY+maxY)/2).addScaledVector(direction,(minH+maxH)/2);
  const height=Math.max((maxX-minX+.38)/Math.max(.40,aspect),maxY-minY+.38)*1.14;
  const distance=Math.max(3.4,height/(2*Math.tan(fov*Math.PI/360)));
  return {target,offset:direction.clone().multiplyScalar(distance),direction,orthographic:true,height,score:Infinity};
 }
-export function choosePoseViews(parts,skin,aspect=1.5,fov=39){
+export function choosePoseViews(parts,skin,aspect=1.5,fov=39,rigParts=PARTS){
  const entries=Object.entries(parts).map(([name,b])=>{
-  const d=PARTS[name],p=V(b.position),r=d.slender?Math.max(d.visual[0],d.visual[2]):Math.max(d.visual[0],d.visual[2]);
+  const d=rigParts[name],p=V(b.position),r=d.slender?Math.max(d.visual[0],d.visual[2]):Math.max(d.visual[0],d.visual[2]);
   return {name,p,r,half:d.slender?d.capsule[1]:0,axis:new THREE.Vector3(0,1,0).applyQuaternion(b.quaternion)};
  });
  const byName=Object.fromEntries(entries.map(o=>[o.name,o])),points=entries.map(e=>e.p);
