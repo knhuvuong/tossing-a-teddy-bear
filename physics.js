@@ -51,20 +51,22 @@ for(let i=0;i<tailPoints.length;i++){
 }
 // A separate humanoid bind rig. Same solver, shorter anatomical lever arms,
  // and restrained shoulders/hips, with no feline tail or muzzle colliders.
+// Proportions follow the reference sheet: small round head, narrow bodice,
+// natural waist and long straight legs.
 export const MEME_PARTS={
- hips:{p:[0,1.79,0],m:.78,capsule:[.205,.075],visual:[.275,.24,.20]},
- lumbar:{p:[0,2.02,0],m:.43,capsule:[.18,.08],visual:[.226,.25,.177]},
- spine:{p:[0,2.28,0],m:.47,capsule:[.195,.10],visual:[.252,.28,.19]},
- torso:{p:[0,2.56,0],m:.58,capsule:[.23,.085],visual:[.302,.28,.202]},
- neck:{p:[0,2.86,.008],m:.15,capsule:[.11,.09],visual:[.125,.205,.115]},
- head:{p:[0,3.19,.018],m:.62,r:.265,visual:[.282,.365,.263]}
+ hips:{p:[0,1.98,0],m:.78,capsule:[.19,.07],visual:[.235,.23,.185]},
+ lumbar:{p:[0,2.28,0],m:.43,capsule:[.165,.05],visual:[.178,.21,.150]},
+ spine:{p:[0,2.50,0],m:.47,capsule:[.165,.05],visual:[.186,.21,.152]},
+ torso:{p:[0,2.70,0],m:.58,capsule:[.175,.06],visual:[.212,.215,.165]},
+ neck:{p:[0,2.94,-.008],m:.15,capsule:[.08,.06],visual:[.083,.17,.080]},
+ head:{p:[0,3.29,.018],m:.62,r:.225,visual:[.24,.293,.228]}
 };
 export const MEME_JOINTS=[
- ['hips','lumbar',[0,1.90,0],[0,1,0],.15,.10],
- ['lumbar','spine',[0,2.14,0],[0,1,0],.16,.12],
- ['spine','torso',[0,2.42,0],[0,1,0],.17,.12],
- ['torso','neck',[0,2.75,0],[0,1,0],.24,.16],
- ['neck','head',[0,2.99,.01],[0,1,0],.30,.22]
+ ['hips','lumbar',[0,2.14,0],[0,1,0],.15,.10],
+ ['lumbar','spine',[0,2.40,0],[0,1,0],.16,.12],
+ ['spine','torso',[0,2.59,0],[0,1,0],.17,.12],
+ ['torso','neck',[0,2.86,-.005],[0,1,0],.24,.16],
+ ['neck','head',[0,3.04,-.005],[0,1,0],.30,.22]
 ];
 function humanLimb(key,parent,start,end,r,m,angle,twist,width=r,depth=r,mode='ball'){
  const axis=end.map((v,i)=>v-start[i]),len=Math.hypot(...axis),p=start.map((v,i)=>(v+end[i])/2);
@@ -73,15 +75,15 @@ function humanLimb(key,parent,start,end,r,m,angle,twist,width=r,depth=r,mode='ba
  MEME_JOINTS.push([parent,key,start,axis,angle,twist,mode]);
 }
 for(const [side,sgn] of [['left',-1],['right',1]]){
- const clav=[sgn*.12,2.57,0],shoulder=[sgn*.34,2.55,0],elbow=[sgn*.61,2.04,.023],wrist=[sgn*.81,1.53,.044],handEnd=[sgn*.89,1.30,.065];
- humanLimb(side+'Shoulder','torso',clav,shoulder,.10,.095,.22,.12,.105,.105);
- humanLimb(side+'Arm',side+'Shoulder',shoulder,elbow,.10,.19,1.10,.30,.11,.105);
- humanLimb(side+'Forearm',side+'Arm',elbow,wrist,.087,.125,.08,1.58,.095,.090,'elbow');
- humanLimb(side+'Hand',side+'Forearm',wrist,handEnd,.074,.073,.30,.18,.085,.056);
- const hip=[sgn*.165,1.70,0],knee=[sgn*.19,.95,.028],ankle=[sgn*.205,.21,.012];
- humanLimb(side+'Leg','hips',hip,knee,.119,.29,.68,.20,.127,.132);
- humanLimb(side+'Shin',side+'Leg',knee,ankle,.092,.19,.065,1.37,.111,.116,'knee');
- MEME_PARTS[side+'Foot']={p:[sgn*.21,.125,.105],m:.105,r:.112,visual:[.121,.115,.208]};
+ const clav=[sgn*.11,2.75,0],shoulder=[sgn*.265,2.745,0],elbow=[sgn*.485,2.36,.018],wrist=[sgn*.725,1.965,.040],handEnd=[sgn*.875,1.765,.062];
+ humanLimb(side+'Shoulder','torso',clav,shoulder,.105,.095,.22,.12,.085,.085);
+ humanLimb(side+'Arm',side+'Shoulder',shoulder,elbow,.088,.19,1.10,.30,.080,.080);
+ humanLimb(side+'Forearm',side+'Arm',elbow,wrist,.068,.125,.08,1.58,.070,.070,'elbow');
+ humanLimb(side+'Hand',side+'Forearm',wrist,handEnd,.058,.073,.30,.18,.060,.032);
+ const hip=[sgn*.148,1.88,0],knee=[sgn*.172,1.12,.022],ankle=[sgn*.200,.24,.008];
+ humanLimb(side+'Leg','hips',hip,knee,.115,.29,.68,.20,.140,.140);
+ humanLimb(side+'Shin',side+'Leg',knee,ankle,.088,.19,.065,1.37,.112,.112,'knee');
+ MEME_PARTS[side+'Foot']={p:[sgn*.205,.125,.095],m:.105,r:.112,visual:[.110,.115,.205]};
  MEME_JOINTS.push([side+'Shin',side+'Foot',ankle,[0,-1,.28],.30,.14]);
 }
 export const MEME_RIG={parts:MEME_PARTS,joints:MEME_JOINTS,character:'meme'};
@@ -170,7 +172,7 @@ export class BearPhysics {
     b.addShape(new C.Sphere(.115),V(-.31,.24,-.005));
     b.addShape(new C.Sphere(.115),V(.31,.24,-.005));
    }
-   if(key==='head'&&rig.character==='meme'){b.addShape(new C.Sphere(.242),V(0,.149,0));b.addShape(new C.Sphere(.196),V(0,-.135,.045));b.addShape(new C.Sphere(.094),V(0,-.081,.286));for(const s of [-1,1])b.addShape(new C.Sphere(.066),V(s*.278,-.032,.005));}
+   if(key==='head'&&rig.character==='meme'){b.addShape(new C.Sphere(.205),V(0,.080,-.012));b.addShape(new C.Sphere(.150),V(0,-.130,.035));b.addShape(new C.Sphere(.055),V(0,-.110,.180));for(const s of [-1,1])b.addShape(new C.Sphere(.050),V(s*.235,-.080,-.020));}
    if(key.endsWith('Foot'))b.addShape(new C.Sphere(rig.character==='meme'?.101:.125),V(0,0,rig.character==='meme'?.095:.113));
 
    if(d.axis){

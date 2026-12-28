@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import * as T from '../vendor/three/three.module.min.js';
 import {BearPhysics,MEME_RIG,STEP} from '../physics.js';
 import {makeMeme,syncMeme} from '../meme.js';
-import {overheadView} from '../pose-camera.js';
+import {overheadView,choosePoseViews} from '../pose-camera.js';
 const scene=new T.Scene(),physics=new BearPhysics(MEME_RIG),groups=makeMeme(scene);
 syncMeme(groups,physics.parts);
 const head=groups.head.getObjectByName('anatomical sculpted rigid head');
@@ -31,5 +31,12 @@ camera.position.copy(view.target).add(view.offset);camera.lookAt(view.target);ca
 for(const p of groups.skin.rigidHeadBounds){
  const q=p.clone().applyQuaternion(physics.parts.head.quaternion).add(physics.parts.head.position).project(camera);
  assert(Math.abs(q.x)<1&&Math.abs(q.y)<1,'new head is cropped by camera');
+}
+// The alternative angles must keep the head and the wide skirt in frame too.
+for(const v of choosePoseViews(physics.parts,groups.skin,620/440,39,physics.rig.parts).slice(1)){
+ const cam=new T.PerspectiveCamera(39,620/440,.08,70);cam.position.copy(v.target).add(v.offset);cam.lookAt(v.target);cam.updateMatrixWorld(true);
+ const points=groups.skin.rigidHeadBounds.map(p=>p.clone().applyQuaternion(physics.parts.head.quaternion).add(physics.parts.head.position));
+ const cloth=groups.skin.clothGeometry.attributes.position;for(let i=0;i<cloth.count;i++)points.push(new T.Vector3().fromBufferAttribute(cloth,i));
+ for(const p of points){p.project(cam);assert(Math.abs(p.x)<1&&Math.abs(p.y)<1,'pose view crops the character');}
 }
 console.log({triangles,head:geo.index.count/3,dynamicSkin:groups.skin.geometry.index.count/3,closedHead:true,rigidHead:true,overheadBounds:true});

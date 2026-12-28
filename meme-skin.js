@@ -26,16 +26,22 @@ function primitive(bone,p,q,rx,ry,rz,half=0,taper=0){
 }
 for(let i=0;i<keys.length;i++){
  const d=PARTS[keys[i]], [rx,ry,rz]=d.visual;
- if(keys[i]==='head')primitive(i,new THREE.Vector3(0,2.987,.012),q0[i],.109,.117,.106);
- else if(keys[i].endsWith("Hand"))primitive(i,p0[i],q0[i],.082,.108,.050,.018);
+ if(keys[i]==='head')primitive(i,new THREE.Vector3(0,3.085,-.008),q0[i],.080,.075,.078);
+ // Hands and shoes are separate rigid sculpts (meme.js); the skin only
+ // keeps a small core inside them so that wrist and ankle stay closed.
+ else if(keys[i].endsWith("Hand"))primitive(i,p0[i],q0[i],.030,.070,.020,.030);
+ else if(keys[i].endsWith("Foot"))primitive(i,p0[i],q0[i],.058,.060,.120);
  else if(d.slender){const uniform=/Arm$|Forearm$|Leg$|Shin$/.test(keys[i]);primitive(i,p0[i],q0[i],rx,Math.min(rx,rz),rz,uniform?Math.hypot(...d.axis)/2:d.capsule[1],keys[i].endsWith("Shin")?.14:0);}
  else primitive(i,p0[i],q0[i],rx,ry,rz);
 }
+// Sloping shoulders under the collar.
+primitive(indexOf.get('torso'),new THREE.Vector3(0,2.822,-.012),new THREE.Quaternion(),.185,.070,.095);
 // The high-detail skull is rigid and separate. This internal overlap
 // leaves the neck deformable and prevents a seam when the head tilts.
 const headIndex=indexOf.get('head');
 
 function dist(f,x,y,z){
+ if(f.shaft)return shaftDistance(f.shaft,x,y,z);
  const dx=x-f.p[0],dy=y-f.p[1],dz=z-f.p[2],r=f.r;
  const a=r[0]*dx+r[4]*dy+r[8]*dz,b=r[1]*dx+r[5]*dy+r[9]*dz,c=r[2]*dx+r[6]*dy+r[10]*dz;
  const d=Math.max(0,Math.abs(b)-f.half);
@@ -66,19 +72,49 @@ for(const c of chains){
  c.v=c.points[2].clone().sub(c.points[1]).normalize();
  c.l=c.points[0].distanceTo(c.points[1]);c.m=c.points[1].distanceTo(c.points[2]);
 }
+// Anatomical radius along a whole limb, indexed by the signed distance from
+// the elbow/knee. Both segments share it, so the joint stays continuous.
+const LIMB_RADIUS={
+ Arm:[[-.45,.078],[-.22,.075],[-.06,.066],[.08,.067],[.20,.063],[.36,.049],[.47,.044]],
+ Leg:[[-.77,.150],[-.55,.146],[-.32,.127],[-.12,.103],[.04,.096],[.16,.103],[.31,.113],[.48,.100],[.68,.074],[.82,.061],[.90,.061]]
+};
+function radiusAt(table,s){
+ let i=0;while(i<table.length-2&&s>table[i+1][0])i++;
+ const [a,ra]=table[i],[b,rb]=table[i+1];return ra+(rb-ra)*smoothstep(a,b,s);
+}
+function shaftDistance({c,lower},x,y,z){
+ const a=c.points[lower?1:0],d=lower?c.v:c.u,len=lower?c.m:c.l;
+ const dx=x-a.x,dy=y-a.y,dz=z-a.z,t=clamp(dx*d.x+dy*d.y+dz*d.z,0,len);
+ return Math.hypot(dx-d.x*t,dy-d.y*t,dz-d.z*t)-radiusAt(c.table,lower?t:t-len);
+}
+for(const c of chains){
+ c.table=LIMB_RADIUS[keys[c.ids[0]].endsWith('Arm')?'Arm':'Leg'];
+ c.fields.forEach((f,i)=>f.shaft={c,lower:i===1});
+}
 const regular=field.filter(f=>!chains.some(c=>c.fields.includes(f)));
 function sdf(x,y,z){
  let a=10;
- for(const f of regular)a=smin(a,dist(f,x,y,z),.062);
+ for(const f of regular)a=smin(a,dist(f,x,y,z),f.soft);
  for(const c of chains)a=smin(a,Math.min(...c.fields.map(f=>dist(f,x,y,z))),.026);
  return a;
 }
 
+const trunk=field.filter(f=>['hips','lumbar','spine','torso','neck'].includes(keys[f.bone]));
+for(const f of regular)f.soft=trunk.includes(f)?.062:.045;
+// Distance from an interior point to the bind-pose bodice along a ray. Clothing
+// panels are fitted on the real surface instead of floating in front of it.
+export function trunkRay(ox,oy,oz,dx,dy,dz){
+ let t=.75;
+ for(let i=0;i<90;i++){
+  let d=10;for(const f of trunk)d=smin(d,dist(f,ox+dx*t,oy+dy*t,oz+dz*t),.062);
+  if(d<.0004)break;t-=d*.6;if(t<=0)return 0;
+ }
+ return t;
+}
 const edges=[[0,1],[2,3],[4,5],[6,7],[0,2],[1,3],[4,6],[5,7],[0,4],[1,5],[2,6],[3,7]];
 const corners=[[0,0,0],[1,0,0],[0,1,0],[1,1,0],[0,0,1],[1,0,1],[0,1,1],[1,1,1]];
-function surfaceNets(step=.0328){
+export function surfaceNets(step,sdf,lo,hi){
  // Padding guarantees no boundary holes. The full mesh is the zero isosurface.
- const lo=[-1.28,-.16,-.55],hi=[1.28,3.74,.63];
  const [nx,ny,nz]=hi.map((v,i)=>Math.ceil((v-lo[i])/step)+1);
  const stride=nx*ny,total=nx*ny*nz,grid=new Float32Array(total),cell=new Int32Array(total).fill(-1);
  const idx=(x,y,z)=>x+nx*y+stride*z;
@@ -107,18 +143,25 @@ function surfaceNets(step=.0328){
   if(inside!==(grid[i+nx]<0))quad(cell[idx(x-1,y,z-1)],cell[idx(x-1,y,z)],cell[idx(x,y,z)],cell[idx(x,y,z-1)],inside);
   if(inside!==(grid[i+stride]<0))quad(cell[idx(x-1,y-1,z)],cell[idx(x,y-1,z)],cell[idx(x,y,z)],cell[idx(x-1,y,z)],inside);
  }
+ // Pull the averaged cell vertices onto the exact isosurface. This removes
+ // the stair-step ripple along thin arms, legs and fingers.
+ const e=step*.25,limit=step*.45;
+ for(let pass=0;pass<2;pass++)for(let i=0;i<verts.length;i+=3){
+  const x=verts[i],y=verts[i+1],z=verts[i+2],d=sdf(x,y,z);
+  const a=(sdf(x+e,y,z)-sdf(x-e,y,z))/(2*e),b=(sdf(x,y+e,z)-sdf(x,y-e,z))/(2*e),c=(sdf(x,y,z+e)-sdf(x,y,z-e))/(2*e);
+  const move=clamp(-d/Math.max(.25,a*a+b*b+c*c),-limit,limit);
+  verts[i]+=a*move;verts[i+1]+=b*move;verts[i+2]+=c*move;
+ }
  return {verts:new Float32Array(verts),tris:new Uint32Array(tris)};
 }
-// Smooth rose rubber/plush surface: clean silhouette, soft tonal gradients.
-const beige=new THREE.Color(0xdab292),light=new THREE.Color(0xf4cfac),pink=new THREE.Color(0xe8a0b9),tights=new THREE.Color(0xd98fae),ivory=new THREE.Color(0xf6e7d3);
+// Palette shared by the head, hands and clothes.
+export const PALETTE={skin:new THREE.Color(0xd99a6c),rose:new THREE.Color(0xc96674),cream:new THREE.Color(0xe9d5b8)};
+const tights=new THREE.Color(0xcf7482);
 function paint(x,y,z,bone,color){
  const k=keys[bone];
- if(k.endsWith('Foot')) color.copy(ivory);
- else if(/Leg$|Shin$/.test(k)) color.copy(tights);
- else if(['hips','lumbar','spine','torso'].includes(k)||k.endsWith('Shoulder')) color.copy(pink);
- else color.copy(beige).lerp(light,.2+smoothstep(-.15,.25,z)*.30);
- if(k.endsWith('Arm')&&y>2.27)color.lerp(pink,smoothstep(2.27,2.37,y));
- if(k==='neck'&&y<2.79)color.lerp(pink,1-smoothstep(2.73,2.79,y));
+ if(/Leg$|Shin$|Foot$/.test(k)) color.copy(tights);
+ else if(['hips','lumbar','spine','torso'].includes(k)||k.endsWith('Shoulder')) color.copy(PALETTE.rose);
+ else color.copy(PALETTE.skin);
  return 0;
 }
 function influence(x,y,z){
@@ -138,7 +181,7 @@ function influence(x,y,z){
 
 export class MemeSkin{
  constructor(material,meshStep=.0328){
-  const {verts,tris}=surfaceNets(meshStep);
+  const {verts,tris}=surfaceNets(meshStep,sdf,[-1.10,-.12,-.40],[1.10,3.40,.45]);
   this.rest=verts;this.indices=tris;const n=verts.length/3;
   this.bones=new Uint8Array(n*INFLUENCES);this.weights=new Float32Array(n*INFLUENCES);
   const uv=new Float32Array(n*2),colors=new Float32Array(n*3),color=new THREE.Color();
@@ -153,7 +196,7 @@ export class MemeSkin{
    // Features above the neck must move rigidly with the head. At the lower
    // cheek there is a gradual transition, not a hard collar.
    if(first===headIndex||keys[first]==='neck'){
-    const lock=Math.max(smoothstep(2.94,3.055,y),smoothstep(.11,.16,z));
+    const lock=smoothstep(2.99,3.075,y);
     for(let j=0;j<count;j++)dense[i*count+j]*=(1-lock);
     dense[i*count+headIndex]+=lock;if(lock>.998)locked[i]=1;
    }

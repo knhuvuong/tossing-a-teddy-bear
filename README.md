@@ -66,6 +66,12 @@ Kiểm thử Meme: `node tests/meme-physics.test.js`, `node tests/meme-render.mj
 - Mở rộng collider đỉnh đầu, bổ sung bounds của đầu mới vào camera trên cao. Vẫn dùng 20 body/19 khớp, không có tính năng thay đồ.
 - Kiểm thử: `node tests/meme-face.test.js`, `node tests/meme-physics.test.js`, `node tests/meme-render.mjs /tmp/meme`.
 
+## Meme – bản theo ảnh mẫu (bản 3)
+- Dựng lại tỉ lệ theo ảnh: đầu trọc tròn nhỏ, cổ thon, thân gọn, eo cao, chân dài. Va chạm, khớp và khung camera của Meme đổi theo tỉ lệ mới; Báo hồng giữ nguyên.
+- Khuôn mặt: mắt to xếch có kẻ mi, tròng nâu nhìn vào giữa, mũi nhỏ, cười mỉm, má hồng, tai tròn.
+- Trang phục: tay phồng có bèo, cổ sen và yếm kem viền vỏ sò, gấu thêu, nơ cổ, nơ eo, chân váy xếp ly, tất hồng, giày Mary Jane kem.
+- Góc nhìn "Đổi góc" tính cả đầu và chân váy khi căn khung.
+
 ## GitHub Pages
 1. Giải nén ZIP, tải toàn bộ nội dung bên trong lên thư mục gốc repository (bao gồm .nojekyll).
 2. Vào Settings → Pages, chọn Deploy from a branch, branch main, thư mục / (root), rồi Save.
